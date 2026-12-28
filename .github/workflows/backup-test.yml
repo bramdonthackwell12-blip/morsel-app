@@ -1,0 +1,115 @@
+name: Backup test
+
+# Proves dump.sh, guard.mjs and restore.sh end to end without production secrets: a local
+# Supabase stack gets Morsel's migrations and some fake rows, it is dumped, and the dump
+# is restored into a second, fresh stack and checked. It runs when the backup scripts or
+# the migrations change, since a new migration can break a restore.
+
+on:
+  pull_request:
+    paths:
+      - "scripts/backup/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/backup*.yml"
+      - ".github/workflows/restore.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backup/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/backup*.yml"
+      - ".github/workflows/restore.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DB: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      EXCLUDE: kong,realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test scripts/backup/guard.test.mjs
+      - run: bash scripts/backup/install-pg-client.sh
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+
+      - name: Start a stack with Morsel's migrations
+        run: |
+          mkdir "$RUNNER_TEMP/source" && cd "$RUNNER_TEMP/source"
+          supabase init
+          cp -r "$GITHUB_WORKSPACE/supabase/migrations" supabase/
+          supabase start -x "$EXCLUDE"
+
+      - name: Add a fake user and rows
+        run: |
+          psql "$DB" -X -v ON_ERROR_STOP=1 <<'SQL'
+          insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
+            email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+          values ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111',
+            'authenticated', 'authenticated', 'selftest@example.com',
+            extensions.crypt('selftest', extensions.gen_salt('bf')), now(), now(), now(),
+            '{"provider":"email","providers":["email"]}', '{}');
+          insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+          values ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111',
+            '{"sub":"11111111-1111-1111-1111-111111111111","email":"selftest@example.com"}', 'email', now(), now(), now());
+          insert into public.food_entries (user_id, name, diary_date, kcal, source, nutrients) values
+            ('11111111-1111-1111-1111-111111111111', 'Oats', current_date, 300.5, 'estimate', '{"1008": 300.5}'),
+            ('11111111-1111-1111-1111-111111111111', 'Toast', current_date, 120, 'estimate', '{}');
+          update public.food_entries set voided_at = now() where name = 'Toast';
+          insert into public.targets (user_id, nutrient_id, effective_from, min_amount)
+            select '11111111-1111-1111-1111-111111111111', id, current_date, 1 from public.nutrients limit 3;
+          insert into public.imported_servings (user_id, diary_date, position, food_name)
+            values ('11111111-1111-1111-1111-111111111111', current_date, 1, 'Banana');
+          SQL
+
+      - name: Dump it
+        env:
+          SUPABASE_DB_URL: ${{ env.DB }}
+          PROJECT_REF: "127.0.0.1"
+        run: |
+          bash scripts/backup/dump.sh "$RUNNER_TEMP/dump"
+          ls -la "$RUNNER_TEMP/dump"
+          cat "$RUNNER_TEMP/dump/pre.sql" "$RUNNER_TEMP/dump/post.sql" "$RUNNER_TEMP/dump/checks.txt"
+          grep -n -E '^(CREATE SCHEMA|-- ALTER DEFAULT|-- COMMENT ON SCHEMA)' "$RUNNER_TEMP/dump/public.sql" || true
+
+      - name: Guard it into a fake backup repo
+        run: node scripts/backup/guard.mjs --dump "$RUNNER_TEMP/dump" --into "$RUNNER_TEMP/fake-backups/dumps" --date "$(date -u +%F)"
+
+      - name: Throw the source away and start a fresh stack
+        run: |
+          cd "$RUNNER_TEMP/source" && supabase stop --no-backup
+          mkdir "$RUNNER_TEMP/fresh" && cd "$RUNNER_TEMP/fresh"
+          supabase init
+          supabase start -x "$EXCLUDE"
+
+      - name: Restore into the fresh stack
+        run: bash scripts/backup/restore.sh "$RUNNER_TEMP/fake-backups/dumps/$(date -u +%F)" "$DB" http://127.0.0.1:9
+
+      - name: Restoring twice is refused
+        run: |
+          if bash scripts/backup/restore.sh "$RUNNER_TEMP/fake-backups/dumps/$(date -u +%F)" "$DB" http://127.0.0.1:9; then
+            echo "::error::A second restore should have been refused"; exit 1
+          fi
+
+      - name: The restored copy works
+        run: |
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At <<'SQL'
+          select 'cron jobs: ' || string_agg(jobname, ', ') from cron.job;
+          select 'vault: ' || string_agg(name, ', ' order by name) from vault.secrets;
+          select 'realtime: ' || string_agg(tablename, ', ' order by tablename) from pg_publication_tables where pubname = 'supabase_realtime';
+          select 'trigger: ' || tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal;
+          select 'dispatch token matches vault: ' || (t.token_sha256 = encode(extensions.digest(s.decrypted_secret, 'sha256'), 'hex'))
+            from public.api_tokens t, vault.decrypted_secrets s where t.name = 'dispatch' and s.name = 'dispatch_secret';
+          -- A new signup still gets a profile through the restored trigger.
+          insert into auth.users (instance_id, id, aud, role, email) values
+            ('00000000-0000-0000-0000-000000000000', '22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', 'second@example.com');
+          select 'profiles: ' || count(*) from public.profile;
+          SQL

@@ -1,0 +1,29 @@
+# For the Supabase CLI: `supabase start` on your computer, and `supabase functions deploy`.
+project_id = "morsel"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed/restaurants.sql"]
+
+[auth]
+# You make your own login. Nobody else can.
+enable_signup = false
+
+# Every function checks its own token, so Supabase's check in front of them stays off.
+[functions.agent-api]
+verify_jwt = false
+[functions.dispatch]
+verify_jwt = false
+[functions.import]
+verify_jwt = false
+[functions.ingest]
+verify_jwt = false
+[functions.notify]
+verify_jwt = false
+[functions.process-now]
+verify_jwt = false
+[functions.shortcut-token]
+verify_jwt = false

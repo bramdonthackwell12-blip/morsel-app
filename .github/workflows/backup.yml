@@ -1,0 +1,136 @@
+name: Backup
+
+# Every night: dump the Supabase database, refuse the dump if it's empty or much smaller
+# than the last one, and push it to the private morsel-backups repo, which keeps 7 daily,
+# 4 weekly and 12 monthly dumps. The dump's queries also keep the free project awake.
+# On Sundays, and on a manual run unless you untick it, the new dump is then restored
+# into a throwaway database and checked (restore.yml). docs/restore.md explains it all.
+#
+# Nothing runs at night until you add a repository variable named MORSEL_BACKUPS set to "on".
+#
+# Secrets, under Settings > Secrets and variables > Actions (scripts/backup/setup-secrets.ps1 adds both):
+#   SUPABASE_DB_URL     Session pooler connection string for your project
+#   BACKUP_DEPLOY_KEY   private SSH key whose public half is a write deploy key on morsel-backups
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # 3:17 am Pacific in winter, 4:17 am in summer
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Then restore the new dump into a throwaway database and check it
+        type: boolean
+        default: true
+      force:
+        description: Keep the dump even if it shrank sharply. Only tick this when you expect it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_REPO: ${{ github.repository_owner }}/morsel-backups
+
+jobs:
+  backup:
+    if: github.event_name != 'schedule' || vars.MORSEL_BACKUPS == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      drill: ${{ steps.when.outputs.drill }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the secrets are there
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+        run: |
+          missing=0
+          for name in SUPABASE_DB_URL BACKUP_DEPLOY_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name secret is missing. docs/restore.md says how to add it."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Read which project to back up
+        run: node scripts/setup.mjs env >> "$GITHUB_ENV"
+
+      - name: Test the guard
+        run: node --test scripts/backup/guard.test.mjs
+
+      - name: Install the Postgres 17 client
+        run: bash scripts/backup/install-pg-client.sh
+
+      - name: Call the API, so the free project sees a request there too
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            "https://$PROJECT_REF.supabase.co/rest/v1/nutrients?select=id&limit=1" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY") || code=000
+          echo "Supabase answered $code"
+          if [ "$code" = 000 ] || [ "$code" -ge 500 ]; then
+            echo "::warning::Supabase answered $code. Is the project paused?"
+          fi
+
+      - name: Dump the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: bash scripts/backup/dump.sh "$RUNNER_TEMP/dump"
+
+      - name: Fetch the backup repo
+        env:
+          BACKUP_DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+        run: bash scripts/backup/clone-backups.sh "$RUNNER_TEMP/backups"
+
+      - name: Check the dump, then keep it and prune old ones
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          date=$(date -u +%F)
+          echo "DUMP_DATE=$date" >> "$GITHUB_ENV"
+          node scripts/backup/guard.mjs --dump "$RUNNER_TEMP/dump" \
+            --into "$RUNNER_TEMP/backups/dumps" --date "$date" $FORCE
+
+      - name: Push to the backup repo
+        run: |
+          backups=$RUNNER_TEMP/backups
+          # The backup repo carries its own restore guide and script, in case this repo is lost.
+          mkdir -p "$backups/tools"
+          cp docs/restore.md "$backups/RESTORE.md"
+          cp scripts/backup/restore.sh scripts/backup/after-restore.sql "$backups/tools/"
+          cd "$backups"
+          git add -A
+          git commit --quiet -m "Backup $DUMP_DATE"
+          git push --quiet origin HEAD
+          echo "Pushed dumps/$DUMP_DATE to morsel-backups"
+
+      - name: Decide whether to run the restore drill
+        id: when
+        env:
+          EVENT: ${{ github.event_name }}
+          DRILL_INPUT: ${{ inputs.drill }}
+        run: |
+          drill=false
+          case "$EVENT" in
+            schedule) [ "$(date -u +%u)" = 7 ] && drill=true ;;
+            workflow_dispatch) [ "$DRILL_INPUT" = true ] && drill=true ;;
+          esac
+          echo "drill=$drill" >> "$GITHUB_OUTPUT"
+          echo "Restore drill: $drill"
+
+  drill:
+    needs: backup
+    if: needs.backup.outputs.drill == 'true'
+    uses: ./.github/workflows/restore.yml
+    with:
+      target: drill
+    secrets: inherit

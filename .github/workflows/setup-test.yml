@@ -1,0 +1,56 @@
+name: Setup rehearsal
+
+# Follows SETUP.md's database steps on a throwaway Supabase: an empty project, the database pushed
+# to it, all seven functions, a login, and one meal to the diary, with a script in Claude's place.
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/**", "agent/**", "scripts/setup.mjs", ".github/workflows/setup-test.yml"]
+  pull_request:
+    paths: ["supabase/**", "agent/**", "scripts/setup.mjs", ".github/workflows/setup-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+      - name: The commands SETUP.md uses exist
+        run: |
+          supabase --version
+          grep -oE 'npx supabase@3 .*' SETUP.md
+          test "$(supabase --version | grep -oE '[0-9]+' | head -1)" = 3
+          supabase db push --help > /tmp/push.txt
+          for flag in --include-seed --yes --remote; do grep -q -- "$flag" /tmp/push.txt; done
+          supabase migration list --help | grep -q -- --remote
+          supabase functions deploy --help | grep -q -- --yes
+      - name: Start a Supabase project with the migrations, the menus and the functions
+        run: supabase start -x imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor,storage-api
+      - name: Point Morsel at it, set it up and check it
+        run: |
+          supabase status -o env | tr -d '"' > /tmp/project.env
+          set -a; . /tmp/project.env; set +a
+          # A new project on supabase.com opens no table by itself, so start from none here too.
+          psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from anon, authenticated, service_role"
+          psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/*_table_permissions.sql
+          node scripts/setup.mjs config --url "$API_URL" --key "${PUBLISHABLE_KEY:-$ANON_KEY}"
+          node scripts/setup.mjs check
+          node supabase/tests/rehearsal.mjs
+          # The same push a new owner runs, against a project whose menus are gone.
+          psql "$DB_URL" -X -q -c "delete from public.foods where source = 'web'" -c "truncate supabase_migrations.seed_files"
+          supabase db push --include-seed --yes --remote="$DB_URL"
+          supabase migration list --remote="$DB_URL"
+          node scripts/setup.mjs sql --timezone Europe/London --kcal 2000 --protein 120 --net-carbs 225 --fat 70 | psql "$DB_URL" -X -v ON_ERROR_STOP=1
+          psql "$DB_URL" -X -At -c "delete from auth.users where email = 'stranger@example.com'"
+          node scripts/setup.mjs sql --check | psql "$DB_URL" -X -At | tee /tmp/checks.txt
+          ! grep -v '|t$' /tmp/checks.txt

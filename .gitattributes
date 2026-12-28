@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.webp binary
+*.mp4 binary
+morsel-showcase.html linguist-generated

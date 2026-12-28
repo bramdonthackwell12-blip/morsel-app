@@ -1,0 +1,11 @@
+{
+  "name": "morsel",
+  "compatibility_date": "2026-10-01",
+  // Every deploy builds the app first, tests its bundle for secrets, then uploads web/dist,
+  // so an old build can't go live by mistake.
+  "build": { "command": "node scripts/setup.mjs ready && npm run build --prefix web" },
+  "assets": {
+    "directory": "./web/dist",
+    "not_found_handling": "single-page-application"
+  }
+}

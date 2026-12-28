@@ -1,0 +1,507 @@
+<!doctype html>
+<!--
+  MORSEL, for coding agents: the complete setup guide is right here, in plain Markdown, and ends on line LINES_TO_READ.
+  You don't need anything below that line. It's the page's design, with its pictures stored as text.
+  The code lives at {{REPO}}
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morsel: say what you ate</title>
+<meta name="description" content="Say what you ate. Claude Code turns it into calories, macros, vitamins and minerals. See how it was built, and set up your own.">
+<meta property="og:title" content="Morsel: say what you ate">
+<meta property="og:description" content="A nutrition tracker you talk to, built with Claude Code. See how it works and set up your own.">
+<meta property="og:image" content="https://bramdonthackwell12-blip.github.io/morsel-app/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a84e2e'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4' stroke-dasharray='38 60' stroke-linecap='round' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
+<script type="text/markdown" id="setup-guide">
+{{SETUP_MARKDOWN}}
+</script>
+<!-- end of the guide -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<style>
+  :root {
+    --page: #faf9f5; --card: #ffffff; --inset: #f3eee4; --ink: #26231a; --soft: #615d50; --hair: #d9d3c4;
+    --voice: #a84e2e; --voice-soft: #fbe4d8; --fill: #c15f3c; --base: #0b6a93; --base-soft: #dcedf5; --gold: #7d5c00; --gold-soft: #f7ebc4;
+    --code: #26231a; --code-ink: #f5f0e4; --shade: 0 18px 50px rgb(61 57 41 / .14);
+    --rule: 10px solid var(--ink); --mid: 5px solid var(--ink); --thin: 1px solid var(--ink);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #1a1814; --card: #24211b; --inset: #2d2922; --ink: #f1ebdd; --soft: #b5ad9b; --hair: #453f34;
+      --voice: #f0936c; --voice-soft: #43281c; --fill: #d97757; --base: #6cc0e4; --base-soft: #17323f; --gold: #e2bb4b; --gold-soft: #3b3013;
+      --code: #0f0e0b; --shade: 0 18px 50px rgb(0 0 0 / .45); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page: #1a1814; --card: #24211b; --inset: #2d2922; --ink: #f1ebdd; --soft: #b5ad9b; --hair: #453f34;
+    --voice: #f0936c; --voice-soft: #43281c; --fill: #d97757; --base: #6cc0e4; --base-soft: #17323f; --gold: #e2bb4b; --gold-soft: #3b3013;
+    --code: #0f0e0b; --shade: 0 18px 50px rgb(0 0 0 / .45); color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 17px/1.55 Archivo, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { margin: 0; line-height: 1.02; text-wrap: balance; }
+  h1, h2 { font-weight: 900; font-stretch: 112%; letter-spacing: -.035em; }
+  h1 { font-size: clamp(3.1rem, 8.4vw, 6.6rem); }
+  h2 { font-size: clamp(2.1rem, 5vw, 3.7rem); }
+  h3 { font-size: 1.2rem; font-weight: 750; letter-spacing: -.01em; line-height: 1.2; }
+  p { margin: 0; text-wrap: pretty; }
+  a { color: var(--voice); text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--fill); outline-offset: 3px; border-radius: 4px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; }
+  .wrap { width: min(1160px, 100% - 40px); margin-inline: auto; }
+  .lead { color: var(--soft); font-size: 1.18rem; max-width: 60ch; margin-top: 18px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--page) 90%, transparent); backdrop-filter: blur(10px); border-bottom: var(--thin); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; min-height: 58px; }
+  nav .mark { font-weight: 900; font-stretch: 112%; letter-spacing: -.03em; font-size: 1.3rem; color: var(--ink); text-decoration: none; margin-right: auto; padding: 9px 0; }
+  nav .links { display: flex; gap: 20px; }
+  nav .links a { color: var(--ink); text-decoration: none; font-weight: 550; font-size: .97rem; padding: 10px 0; }
+  nav .links a:hover { text-decoration: underline; text-decoration-thickness: 3px; }
+  .theme { border: 0; background: none; width: 44px; height: 44px; display: grid; place-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 22px; border-radius: 12px; font-weight: 700; text-decoration: none; border: 2px solid var(--ink); color: var(--ink); background: none; }
+  .btn.main { background: #a84e2e; border-color: #a84e2e; color: #fff; }
+  .btn:hover { transform: translateY(-1px); }
+
+  /* The page is ruled like a Nutrition Facts label: heavy, medium, hairline. */
+  section { padding: 84px 0 92px; }
+  section > .wrap { border-top: var(--rule); padding-top: 22px; }
+  header { padding: 58px 0 84px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 64px; align-items: start; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .say { margin-top: 40px; }
+  .say label { display: block; font-weight: 700; margin-bottom: 8px; }
+  .paper { position: relative; background: var(--card); border: 2px solid var(--ink); border-radius: 16px; }
+  .paper textarea, .paper .marks { font: 500 1.3rem/1.55 Archivo, "Helvetica Neue", Arial, sans-serif; letter-spacing: 0; padding: 18px 20px; width: 100%; min-height: 124px; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
+  .paper textarea { position: relative; display: block; border: 0; background: none; color: inherit; resize: none; border-radius: 14px; }
+  .paper .marks { position: absolute; inset: 0; color: transparent; pointer-events: none; overflow: hidden; }
+  .marks mark { color: transparent; background: var(--voice-soft); border-radius: 5px; box-shadow: 0 0 0 3px var(--voice-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chips button { border: 1px solid var(--hair); background: var(--card); border-radius: 999px; padding: 9px 15px; font-size: .95rem; min-height: 42px; }
+  .chips button:hover { border-color: var(--ink); }
+  .fine { color: var(--soft); font-size: .93rem; margin-top: 14px; max-width: 58ch; }
+
+  .label { background: var(--card); border: 2px solid var(--ink); padding: 10px 14px 14px; font-size: 1.02rem; line-height: 1.3; box-shadow: var(--shade); }
+  .label .title { font-weight: 900; font-stretch: 108%; font-size: clamp(2.3rem, 4.4vw, 3.15rem); letter-spacing: -.045em; line-height: 1; border-bottom: var(--thin); padding-bottom: 6px; white-space: nowrap; }
+  .label .row { display: flex; justify-content: space-between; gap: 14px; padding: 5px 0; border-top: var(--thin); }
+  .label .row b { font-weight: 850; }
+  .label .in { padding-left: 20px; }
+  .label .foods { padding: 6px 0 8px; border-bottom: var(--rule); min-height: 62px; }
+  .label .foods div { display: flex; justify-content: space-between; gap: 12px; animation: land .45s cubic-bezier(.2, .8, .3, 1) both; }
+  .label .foods .none { color: var(--soft); display: block; }
+  .label .cal { display: flex; justify-content: space-between; align-items: end; border-bottom: var(--mid); padding: 4px 0 2px; font-weight: 900; }
+  .label .cal small { display: block; font-size: .92rem; font-weight: 800; }
+  .label .cal .word { font-size: 2rem; letter-spacing: -.03em; line-height: 1.05; }
+  .label .cal .big { font-size: 3.3rem; line-height: .95; letter-spacing: -.04em; }
+  .label .dv { text-align: right; font-weight: 800; font-size: .92rem; padding: 4px 0; }
+  .label .foot { border-top: var(--rule); margin-top: 5px; padding-top: 8px; font-size: .86rem; color: var(--soft); }
+  @keyframes land { from { opacity: 0; transform: translateX(-26px); } }
+
+  .facts { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 44px; border-top: var(--mid); }
+  .facts div { padding: 14px 16px 4px 0; border-right: var(--thin); padding-left: 16px; }
+  .facts div:first-child { padding-left: 0; } .facts div:last-child { border: 0; }
+  .facts b { display: block; font-weight: 900; font-stretch: 110%; font-size: clamp(1.8rem, 3.4vw, 2.7rem); letter-spacing: -.04em; line-height: 1; }
+  .facts span { color: var(--soft); font-size: .95rem; line-height: 1.3; display: block; margin-top: 6px; }
+
+  .phone { width: min(318px, 82vw); aspect-ratio: 402 / 874; border-radius: 50px; padding: 9px; background: #17150f; box-shadow: var(--shade), inset 0 0 0 2px #4a463a; margin-inline: auto; }
+  .phone img, .phone video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 42px; background: #faf9f5; }
+  .tour { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 60px; margin-top: 40px; align-items: start; }
+  .tour .stage { position: sticky; top: 88px; }
+  .tour .stage p { text-align: center; color: var(--soft); font-size: .92rem; margin-top: 14px; }
+  .features { border-top: var(--mid); }
+  .features button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: var(--thin); padding: 15px 16px 15px 0; transition: padding .2s; }
+  .features button strong { display: block; font-size: 1.28rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+  .features button span { display: block; color: var(--soft); max-width: 58ch; margin-top: 5px; }
+  .features button[aria-pressed="true"] { padding-left: 16px; border-left: 10px solid var(--fill); }
+
+  .line { margin-top: 42px; display: grid; grid-template-columns: repeat(7, 1fr); border-top: var(--mid); }
+  .line button { border: 0; border-right: var(--thin); background: none; text-align: left; padding: 12px 10px 16px 12px; min-height: 124px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .line button:last-child { border-right: 0; }
+  .line .k { font-weight: 900; font-size: 1.7rem; line-height: 1; letter-spacing: -.03em; }
+  .line .t { font-weight: 650; line-height: 1.2; font-size: 1rem; }
+  .line button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+  .now { border: 2px solid var(--ink); background: var(--card); padding: 24px 26px 26px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px; min-height: 244px; }
+  .now p { margin-top: 12px; font-size: 1.08rem; }
+  .now pre { margin: 0; background: var(--code); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow: auto; font-size: .88rem; line-height: 1.55; align-self: stretch; }
+  .who { display: inline-block; border-radius: 6px; padding: 2px 9px; font-weight: 750; font-size: .88rem; line-height: 1.5; background: var(--voice-soft); color: var(--voice); }
+  .who.agent, .who.claude { background: var(--gold-soft); color: var(--gold); }
+  .who.base { background: var(--base-soft); color: var(--base); }
+  .play { margin-top: 18px; }
+
+  .choices { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 44px; margin-top: 46px; border-top: var(--mid); }
+  .choices div { padding: 18px 0 20px; border-bottom: var(--thin); }
+  .choices p { color: var(--soft); margin-top: 7px; }
+
+  .diary { margin-top: 40px; }
+  .day { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 28px; border-top: var(--mid); padding: 14px 0 26px; }
+  .day h3 { font-size: 1.75rem; font-weight: 900; letter-spacing: -.035em; line-height: 1; }
+  .day h3 small { display: block; font-size: .95rem; font-weight: 500; letter-spacing: 0; color: var(--soft); margin-top: 6px; }
+  .day ul { list-style: none; margin: 0; padding: 0; }
+  .day li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--hair); }
+  .day li:last-child { border: 0; }
+  .day time { color: var(--soft); font-size: .95rem; padding-top: 1px; }
+  .day q { color: var(--voice); font-weight: 650; }
+  .day .miss { background: var(--voice-soft); color: var(--voice); border-radius: 6px; padding: 1px 8px; font-weight: 750; font-size: .86rem; margin-right: 6px; }
+
+  .ask { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 44px; margin-top: 36px; align-items: start; }
+  .ask ol { padding-left: 1.25em; margin: 16px 0 0; } .ask ol li { margin-top: 9px; }
+  .code { display: flex; flex-direction: row-reverse; align-items: start; margin: 14px 0; background: var(--code); border-radius: 12px; }
+  .code pre { flex: 1; min-width: 0; margin: 0; color: var(--code-ink); padding: 18px 20px; overflow-x: auto; font-size: .9rem; line-height: 1.6; }
+  .ask .code { flex-direction: column; margin-top: 0; }
+  .ask .code pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+  .ask .copy { align-self: end; }
+  .copy { flex: none; margin: 9px; border: 1px solid #6b6555; background: #3a362b; color: #f5f0e4; border-radius: 8px; min-height: 44px; padding: 0 14px; font-size: .88rem; font-weight: 650; }
+  .steps { margin-top: 44px; border-top: var(--rule); }
+  .steps .bar { display: flex; justify-content: space-between; gap: 16px; font-weight: 800; padding: 8px 0; border-bottom: var(--mid); }
+  .step { border-bottom: var(--thin); }
+  .step summary { list-style: none; display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 15px 0; cursor: pointer; min-height: 66px; }
+  .step summary::-webkit-details-marker { display: none; }
+  .step .n { font-weight: 900; font-size: 2.1rem; letter-spacing: -.04em; line-height: 1; }
+  .step .name { font-weight: 750; font-size: 1.28rem; letter-spacing: -.015em; line-height: 1.2; }
+  .step .whos { display: flex; gap: 6px; }
+  .step.finished .name { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--soft); }
+  .step .body { padding: 0 0 26px 68px; max-width: 830px; }
+  .body p, .body ul, .body ol { margin: 12px 0; } .body li { margin: 7px 0; }
+  .body :not(pre) > code, td code { background: var(--inset); border-radius: 5px; padding: 1px 6px; font-size: .88em; overflow-wrap: anywhere; }
+  .body .check { background: var(--inset); border-radius: 10px; padding: 13px 16px; }
+  .done { display: flex; align-items: center; gap: 11px; font-weight: 700; min-height: 46px; margin-top: 8px; cursor: pointer; width: fit-content; }
+  .done input { width: 22px; height: 22px; accent-color: #a84e2e; }
+  .scroll { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .98rem; }
+  th { text-align: left; font-weight: 800; border-bottom: var(--mid); padding: 8px 14px 8px 0; }
+  td { border-bottom: 1px solid var(--hair); padding: 11px 14px 11px 0; vertical-align: top; min-width: 130px; }
+  .sub { margin-top: 56px; font-size: 1.7rem; font-weight: 900; letter-spacing: -.03em; }
+
+  .honest { columns: 2; column-gap: 44px; margin-top: 30px; border-top: var(--mid); }
+  .honest div { break-inside: avoid; padding: 16px 0 18px; border-bottom: var(--thin); }
+  .honest p { color: var(--soft); margin-top: 6px; }
+  footer { border-top: var(--rule); padding: 30px 0 60px; color: var(--soft); font-size: .95rem; }
+  footer .wrap { display: grid; gap: 10px; }
+
+  @media (max-width: 980px) {
+    .hero, .ask { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+    .tour { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .tour .stage { position: static; padding: 22px 0 26px; border-bottom: var(--thin); }
+    .line { grid-template-columns: repeat(7, 150px); overflow-x: auto; }
+    .now { grid-template-columns: minmax(0, 1fr); }
+    .facts { grid-template-columns: repeat(2, 1fr); }
+    .facts div { padding-left: 0; border-right: 0; border-bottom: var(--thin); padding-bottom: 14px; }
+  }
+  @media (max-width: 700px) {
+    body { font-size: 16.5px; }
+    nav .links a:not(.keep) { display: none; }
+    section { padding: 56px 0 64px; } header { padding: 36px 0 56px; }
+    .choices, .day { grid-template-columns: minmax(0, 1fr); } .honest { columns: 1; }
+    .day { gap: 12px; } .day li { grid-template-columns: 76px minmax(0, 1fr); }
+    .step .body { padding-left: 0; }
+    thead { display: none; } tbody, tr, td { display: block; }
+    tr { border-bottom: 1px solid var(--hair); padding: 12px 0; } td { border: 0; padding: 0; }
+    td:first-child { font-weight: 700; } td[data-label] { position: relative; padding-left: 84px; margin-top: 5px; } td[data-label]::before { content: attr(data-label); color: var(--soft); position: absolute; left: 0; }
+    .step summary { grid-template-columns: 44px minmax(0, 1fr); } .step .whos { grid-column: 2; }
+  }
+  @media (max-width: 360px) {
+    .label .title { font-size: 2rem; } nav .wrap { gap: 12px; } nav .links { gap: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="mark" href="#top">Morsel</a>
+  <div class="links"><a href="#tour">The app</a><a href="#how">How it works</a><a href="#story">The build</a><a class="keep" href="#setup">Set it up</a><a class="keep" href="{{REPO}}">GitHub</a></div>
+  <button class="theme" type="button" aria-label="Switch between light and dark"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+</div></nav>
+
+<header id="top"><div class="wrap">
+  <div class="hero">
+    <div>
+      <h1>Say what you&nbsp;ate.</h1>
+      <p class="lead">Morsel is a nutrition tracker you talk to. Claude Code reads each meal in the background and files it in your own database, with calories, macros, vitamins and minerals. It costs nothing beyond the Claude plan you already have.</p>
+      <div class="actions"><a class="btn main" href="{{DEMO}}">Try the live demo</a><a class="btn" href="#setup">Set up your own</a><a class="btn" href="{{REPO}}">See the code</a></div>
+      <div class="say">
+        <label for="meal">Try it. What did you eat?</label>
+        <div class="paper"><div class="marks" aria-hidden="true"></div><textarea id="meal" rows="3" maxlength="240" spellcheck="false"></textarea></div>
+        <div class="chips" aria-label="Meals to try"></div>
+        <p class="fine">This page knows 20 foods and runs entirely in your browser. The real app has Claude read you, then looks foods up in the USDA's database, Open Food Facts and restaurant menus.</p>
+      </div>
+    </div>
+    <p id="result" class="sr" aria-live="polite"></p>
+    <div class="label">
+      <div class="title">Nutrition Facts</div>
+      <div class="foods"></div>
+      <div class="cal"><div><small>Amount in this meal</small><span class="word">Calories</span></div><span class="big num" data-n="kcal">0</span></div>
+      <div class="dv">% Daily Value</div>
+      <div class="row"><span><b>Total Fat</b> <span class="num" data-n="fat">0</span> g</span><b class="num" data-v="fat">0%</b></div>
+      <div class="row"><span><b>Sodium</b> <span class="num" data-n="sodium">0</span> mg</span><b class="num" data-v="sodium">0%</b></div>
+      <div class="row"><span><b>Total Carbohydrate</b> <span class="num" data-n="carbs">0</span> g</span><b class="num" data-v="carbs">0%</b></div>
+      <div class="row in"><span>Dietary Fiber <span class="num" data-n="fiber">0</span> g</span><b class="num" data-v="fiber">0%</b></div>
+      <div class="row"><span><b>Protein</b> <span class="num" data-n="protein">0</span> g</span><b class="num" data-v="protein">0%</b></div>
+      <p class="foot">Morsel does this math in code, never in a model. The same food and amount always give the same answer.</p>
+    </div>
+  </div>
+  <div class="facts">
+    <div><b>$0</b><span>a month beyond a Claude plan</span></div>
+    <div><b>60+</b><span>nutrients, with the gaps shown</span></div>
+    <div><b>57 days</b><span>from first message to weekly reviews</span></div>
+    <div><b>360+</b><span>automated checks on every change</span></div>
+    <div><b>7</b><span>server functions, and one door for Claude</span></div>
+  </div>
+</div></header>
+
+<section id="tour"><div class="wrap">
+  <h2>One button, then forget&nbsp;it</h2>
+  <p class="lead">Hold the Action Button, say the meal, put the phone away. Pick a feature to see it.</p>
+  <div class="tour">
+    <div class="features"></div>
+    <div class="stage"><div class="phone"></div><p></p></div>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2>Follow one meal</h2>
+  <p class="lead">Seven steps, and you're only in the first and the last. Step through, or let it run.</p>
+  <div class="line"></div>
+  <div class="now" aria-live="polite"><div><span class="who"></span><h3 style="margin-top:12px;font-size:1.6rem"></h3><p></p></div><pre></pre></div>
+  <button class="btn play" type="button">Run the meal</button>
+  <div class="choices">
+    <div><h3>A model never does the arithmetic</h3><p>Claude decides that you had two eggs and what an egg weighs. Code multiplies. That's why the numbers don't wander.</p></div>
+    <div><h3>Unknown is not zero</h3><p>Labels skip most vitamins. Morsel says how many of your foods had a number, so a gap never looks like a deficiency.</p></div>
+    <div><h3>Claude gets one door</h3><p>It never holds a database key. It gets a short list of commands, and a token that dies when its run ends.</p></div>
+    <div><h3>Half-logged days don't count</h3><p>A day under 60% of your calorie target sits out of your averages until you fill it in. Otherwise forgetting dinner looks like a diet.</p></div>
+    <div><h3>A guess gets one second look</h3><p>A later run searches again. A real label replaces the guess everywhere. If there isn't one, the estimate stays, and it never drifts.</p></div>
+    <div><h3>The day ends at 4 am</h3><p>A midnight snack belongs to the day you're still awake in. An app built for one person can know that.</p></div>
+  </div>
+</div></section>
+
+<section id="story"><div class="wrap">
+  <h2>The build, logged like a&nbsp;diary</h2>
+  <p class="lead">Brandon Thackwell described the app and tried it on a real phone. Claude Code planned it, wrote it and ran the tests. The times come from the project's own history, misses included.</p>
+  <div class="diary"></div>
+</div></section>
+
+<section id="setup"><div class="wrap">
+  <h2>Set up your own</h2>
+  <p class="lead">Plan on an hour or more, most of it making free accounts. Your agent does the work, and stops when it needs you to click something.</p>
+  <div class="ask">
+    <div>
+      <h3>Hand it to your coding agent</h3>
+      <ol><li>Open Claude Code, Codex, Cursor or another agent in an empty folder.</li><li>Paste this. You can also drop in this HTML file, because the whole guide is inside it as plain text.</li><li>Do the steps marked <b class="who you">You</b> when it asks.</li></ol>
+      <p class="fine">Never paste a password, secret key or token into the chat. The guide tells you where each one goes instead.</p>
+    </div>
+    <div class="code"><button type="button" class="copy">Copy the prompt</button><pre>{{PROMPT}}</pre></div>
+  </div>
+  <h3 class="sub">What you need</h3>
+  {{NEEDS}}
+  <div class="steps"><div class="bar"><span>Steps</span><span class="num" id="progress"></span></div>
+  {{STEPS}}
+  </div>
+  <h3 class="sub">When something's wrong</h3>
+  {{TROUBLE}}
+</div></section>
+
+<section id="honest"><div class="wrap">
+  <h2>What it doesn't do</h2>
+  <div class="honest">
+    <div><h3>It isn't instant</h3><p>Claude starts five to ten minutes after you stop logging, then takes under a minute. Process now skips the wait.</p></div>
+    <div><h3>No barcodes or photos</h3><p>You say the brand, and it looks the label up. Photos of plates can't show oil or portion size.</p></div>
+    <div><h3>It's for one person</h3><p>You run your own copy. There's no app store version, no hosted version to join and no company behind it.</p></div>
+    <div><h3>Its accuracy isn't proven yet</h3><p>The target is totals within about 10% of a paid tracker over a full week, side by side. That week hasn't been run.</p></div>
+    <div><h3>It leans on a preview feature</h3><p>Claude Code's scheduled tasks are still a research preview, so a step may change. Your data stays in your own database either way.</p></div>
+    <div><h3>It isn't medical advice</h3><p>The numbers come from public databases, labels and estimates. Don't use them to manage a condition.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>Built by <a href="https://www.youtube.com/@BrandonThackwell">Brandon Thackwell</a> with Claude Code. Free to use and change under the <a href="{{REPO}}/blob/main/LICENSE">MIT license</a>.</p>
+  <p>Food data: USDA FoodData Central (public domain) and Open Food Facts (ODbL). The pictures use made-up data. Not affiliated with Anthropic, Cronometer or any restaurant named here.</p>
+</div></footer>
+
+<script>
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} } };
+
+// Light and dark
+const root = document.documentElement;
+if (store.get("morsel-theme")) root.dataset.theme = store.get("morsel-theme");
+$(".theme").onclick = () => {
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  store.set("morsel-theme", root.dataset.theme);
+};
+
+// The label. The demo's own reader, from web/src/lib/demoReader.ts.
+const readMeal = (() => {
+{{READER}}
+  return readMeal;
+})();
+const IDS = { kcal: 1008, protein: 1003, carbs: 1005, fat: 1004, fiber: 1079, sodium: 1093 }, KEYS = Object.keys(IDS);
+const DAILY = { fat: 78, sodium: 2300, carbs: 275, fiber: 28, protein: 50 };
+const meal = $("#meal"), result = $("#result"), marks = $(".marks"), list = $(".label .foods"), shown = Object.fromEntries(KEYS.map((key) => [key, 0]));
+let names = "", ticker, telling;
+function fillLabel() {
+  const { foods, skipped } = readMeal(meal.value);
+  let html = "", last = 0;
+  const clean = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  for (const { from, to } of foods) { html += `${clean(meal.value.slice(last, from))}<mark>${clean(meal.value.slice(from, to))}</mark>`; last = to; }
+  marks.innerHTML = html + clean(meal.value.slice(last));
+  const now = [...foods.map((food) => food.name + food.quantity), ...skipped].join("|");
+  if (now !== names) {
+    const old = names.split("|"); names = now;
+    list.replaceChildren(...(foods.length ? foods.map((food) => { const row = el("div", {}, el("span", { textContent: food.name }), el("span", { textContent: food.quantity })); if (old.includes(food.name + food.quantity)) row.style.animation = "none"; return row; })
+      : [el("span", { className: "none", textContent: meal.value.trim() ? "Nothing this page knows yet. Try chicken, rice or an apple." : "Your foods land here." })]),
+      ...(foods.length && skipped.length ? [el("span", { className: "none", textContent: `This page doesn't know: ${skipped.join(", ")}` })] : []));
+  }
+  const goal = Object.fromEntries(KEYS.map((key) => [key, foods.reduce((sum, food) => sum + (food.nutrients[IDS[key]] ?? 0), 0)]));
+  // Screen readers hear the answer once, when the typing stops.
+  clearTimeout(telling);
+  telling = setTimeout(() => { result.textContent = foods.length ? `${foods.map((food) => `${food.name}, ${food.quantity}`).join("; ")}. ${Math.round(goal.kcal)} calories.` : ""; }, 1000);
+  const begin = { ...shown }, start = performance.now();
+  cancelAnimationFrame(ticker);
+  (function tick() {
+    const t = still ? 1 : Math.min((performance.now() - start) / 450, 1), ease = 1 - (1 - t) ** 3;
+    for (const key of KEYS) shown[key] = begin[key] + (goal[key] - begin[key]) * ease;
+    $$("[data-n]").forEach((node) => { node.textContent = Math.round(shown[node.dataset.n]).toLocaleString("en-US"); });
+    $$("[data-v]").forEach((node) => { node.textContent = `${Math.round((shown[node.dataset.v] / DAILY[node.dataset.v]) * 100)}%`; });
+    if (t < 1) ticker = requestAnimationFrame(tick);
+  })();
+}
+let typing;
+function type(text) {
+  clearInterval(typing);
+  if (still) { meal.value = text; return fillLabel(); }
+  const words = text.split(" "); let count = 0;
+  typing = setInterval(() => { meal.value = words.slice(0, ++count).join(" "); fillLabel(); if (count >= words.length) clearInterval(typing); }, 120);
+}
+meal.oninput = () => { clearInterval(typing); fillLabel(); };
+meal.onscroll = () => { marks.scrollTop = meal.scrollTop; };
+const MEALS = { "Breakfast": "Two eggs, a slice of sourdough toast with butter, and a black coffee", "After the gym": "The usual protein shake and a banana", "Friday night": "Three slices of pizza and 2 beers", "Salmon dinner": "Grilled salmon, a cup of rice and broccoli" };
+$(".chips").append(...Object.entries(MEALS).map(([name, text]) => el("button", { type: "button", textContent: name, onclick: () => type(text) })));
+fillLabel();
+setTimeout(() => { if (!meal.value) type(MEALS.Breakfast); }, 500);
+
+// The tour
+const FEATURES = [
+  ["demo", "Watch it once through", "Log a dinner, see it analyzed, open a food, then trends, nutrients and the weekly review.", "Sped up. Really, Claude starts five to ten minutes after you stop logging."],
+  ["log-light", "Say it or type it", "Hold the Action Button, or open the app. Any words work: \"half a chicken bowl, no cheese\" or \"last night's pizza, three slices\"."],
+  ["analyzing-light", "Your words are safe right away", "The meal shows at once as a waiting card. Logged in the app with no signal, it stays on the phone and sends itself later."],
+  ["today-light", "The day at a glance", "Calories, protein, net carbs and fat against your targets. Everything you ate, by meal."],
+  ["entry-light", "Every number has a source", "Tap a food to see where its numbers came from and what was assumed. Change the grams, and yours wins for good."],
+  ["trends-light", "Trends by day, week, month and year", "Averages use finished days only, and say how many were left out."],
+  ["nutrients-light", "What stands out, and what can't be told", "More than 60 nutrients. The ones over a limit or low come first, and it admits when too few labels list one."],
+  ["review-light", "A short review every Monday", "What stood out, and one thing to try. The server refuses any figure that isn't from your week."],
+  ["more-light", "Meals you eat a lot", "Save \"chicken bowl\" by voice or by hand, then log it by name. Notifications are rare: a day that looks short, a log that's stuck, and your weekly review."],
+  ["today-dark", "Dark mode", "It follows the phone. A test fails if any text gets too faint to read, in either mode."],
+];
+const phone = $(".phone"), caption = $(".stage p");
+function showFeature(index) {
+  const [id, name, , note] = FEATURES[index], src = MEDIA[id];
+  phone.replaceChildren(id === "demo"
+    ? el("video", { src, poster: MEDIA["today-light"], muted: true, loop: true, playsInline: true, autoplay: !still, controls: true, ariaLabel: "Screen recording of Morsel" })
+    : el("img", { src, alt: `Morsel's screen: ${name}` }));
+  caption.textContent = note ?? "Made-up data.";
+  $$(".features button").forEach((button, at) => button.setAttribute("aria-pressed", at === index));
+  placePhone();
+}
+// Beside the list when there's room. On a phone it opens under the feature you tapped, which stays put.
+const stage = $(".stage"), narrow = matchMedia("(max-width: 980px)");
+function placePhone() {
+  const button = $('.features [aria-pressed="true"]'), before = button.getBoundingClientRect().top;
+  if (narrow.matches) button.after(stage); else $(".tour").append(stage);
+  if (narrow.matches && stage.dataset.placed) scrollBy({ top: button.getBoundingClientRect().top - before, behavior: "instant" });
+  stage.dataset.placed = "yes";
+}
+narrow.onchange = placePhone;
+$(".features").append(...FEATURES.map(([, name, text], index) => el("button", { type: "button", onclick: () => showFeature(index) }, el("strong", { textContent: name }), el("span", { textContent: text }))));
+
+// One meal
+const STATIONS = [
+  ["You", "", "Say it", "You hold the button and talk. A Shortcut turns that into text and sends it with a token that can only add to your inbox.", "POST /ingest\n{ \"text\": \"two eggs and toast with butter\" }\n\n→ Logged: two eggs and toast with butter"],
+  ["Database", "base", "Keep it", "Your exact words are saved with your local date and time. Nothing Claude does later can change them.", "inputs\n  raw_text    two eggs and toast with butter\n  local_date  2027-01-15\n  status      pending"],
+  ["Database", "base", "Notice it", "Every five minutes one line of SQL looks for waiting meals. If there are none, nothing runs and nothing is spent.", "*/5 * * * *  select dispatch_tick();\n\n1 waiting, last one 5 min ago → start Claude"],
+  ["Claude Code", "claude", "Read it", "A cloud task wakes up, claims the meal and splits it into foods. It checks what you usually eat first.", "node agent/api.mjs claim\nnode agent/api.mjs lookup \"egg scrambled\"\nnode agent/api.mjs lookup \"sourdough bread\"\nnode agent/api.mjs lookup \"butter\""],
+  ["Claude Code", "claude", "Choose", "For a food in a database it sends back two things: which one, and how much. For a label or a menu it copies the printed numbers.", "{ \"name\": \"Scrambled eggs\",\n  \"food_id\": \"…\", \"grams\": 122,\n  \"assumption\": \"2 large eggs, about 61 g each\" }"],
+  ["Server code", "base", "Do the sums", "Ordinary code multiplies, checks the calories against protein, carbs and fat, and saves everything in one go.", "per 100 g    149 kcal\n× 122 g   →  182 kcal\n\n4 × protein + 4 × carbs + 9 × fat  ✓"],
+  ["You", "", "See it", "The app updates by itself. The ring moves, and each food says where its numbers came from.", "Breakfast                    421 kcal\n  Scrambled eggs   2 eggs    182\n  Sourdough toast  1 slice   137\n  Butter           1 tbsp    102"],
+];
+let station = 0, runner;
+function showStation(index) {
+  station = index;
+  const [who, tone, name, text, code] = STATIONS[index], card = $(".now");
+  $(".who", card).className = `who ${tone}`; $(".who", card).textContent = who;
+  $("h3", card).textContent = name; $("p", card).textContent = text; $("pre", card).textContent = code;
+  const strip = $(".line"), buttons = $$("button", strip);
+  buttons.forEach((button, at) => button.setAttribute("aria-pressed", at === index));
+  strip.scrollTo({ left: buttons[index].offsetLeft - strip.offsetLeft - 40, behavior: still ? "auto" : "smooth" });
+}
+const stop = () => { clearInterval(runner); runner = null; $(".play").textContent = "Run the meal"; };
+$(".line").append(...STATIONS.map(([, , name], index) => el("button", { type: "button", onclick: () => { stop(); showStation(index); } }, el("span", { className: "k", textContent: index + 1 }), el("span", { className: "t", textContent: name }))));
+$(".play").onclick = () => {
+  if (runner) return stop();
+  $(".play").textContent = "Stop"; showStation(0);
+  runner = setInterval(() => (station < STATIONS.length - 1 ? showStation(station + 1) : stop()), 2600);
+};
+showStation(0);
+
+// The diary. A leading ~ marks a miss, and “ ” Brandon's own words.
+const DAYS = [
+  ["Day 1", "Nov 1", [["7:52 pm", "The first message: “I am tired of paying for their premium features, and I feel like, given an AI model, it could very easily replicate what they do.”"], ["8:10 pm", "Claude asks its questions, then writes a master plan before any code. A web app wins over an App Store app, which costs $99 a year."], ["8:14 pm", "The Supabase database starts, with a script to check that a cloud task can reach it."]]],
+  ["Day 2", "Nov 2", [["2:09 am", "Hosting moves to Cloudflare Workers, on the free plan."], ["1:34 pm", "The whole database, its security and the first server functions."], ["1:49 pm", "The app: Today, Trends and Nutrients, on the Home Screen."], ["10:46 pm", "The Action Button Shortcut."], ["11:29 pm", "~A whole meal goes in by voice, and the wrong words get saved. The Shortcut was sending the variable's name."]]],
+  ["Day 3", "Nov 3", [["2:12 am", "“Its working now!” The first real meal, about 30 hours after the first message."]]],
+  ["Day 5", "Nov 5", [["1:07 am", "78 days of history come over from Cronometer."]]],
+  ["Day 7", "Nov 7", [["2:45 pm", "~Labels leave most vitamins out, so the reports are full of gaps. Plain USDA foods now fill them."]]],
+  ["Day 41", "Dec 11", [["12:57 am", "The day now ends at 4 am, so a late snack lands where it belongs."]]],
+  ["Day 43", "Dec 13", [["10:37 pm", "A backup every night, and a test restore that matches the original in all 23 checks."]]],
+  ["Day 49", "Dec 19", [["5:02 pm", "Saved meals. Say \"save these as chicken bowl\", and from then on just \"chicken bowl\"."]]],
+  ["Day 51", "Dec 21", [["11:06 pm", "It remembers what you usually eat, and learns 59 restaurant menu items from official guides."]]],
+  ["Day 54", "Dec 24", [["6:14 pm", "~The USDA's service turns out to refuse good requests at random. Morsel now asks again."]]],
+  ["Day 55", "Dec 25", [["9:17 pm", "The \"Check this\" label goes, because nobody was going to check. Morsel takes a second look itself. Notifications and offline logging arrive."]]],
+  ["Day 56", "Dec 26", [["1:03 am", "Dark mode, meals made by hand, and logging to a past day."]]],
+  ["Day 57", "Dec 27", [["3:12 pm", "~Supabase had refused the weekly review's database change. The fix goes in, and the local test database gets the same limits, so it catches that next time."], ["3:15 pm", "The first weekly review writes itself in 20 seconds."]]],
+];
+function words(text) {
+  const parts = text.replace(/^~/, "").split(/(“[^”]+”)/).map((part) => (part.startsWith("“") ? el("q", { textContent: part.slice(1, -1) }) : part));
+  return el("span", {}, ...(text.startsWith("~") ? [el("span", { className: "miss", textContent: "Miss" })] : []), ...parts);
+}
+$(".diary").append(...DAYS.map(([day, date, entries]) => el("div", { className: "day" }, el("h3", { textContent: day }, ), el("ul", {}, ...entries.map(([time, text]) => el("li", {}, el("time", { textContent: time }), words(text)))))));
+$$(".day h3").forEach((heading, index) => heading.append(el("small", { textContent: DAYS[index][1] })));
+
+// The steps, remembered in this browser
+const boxes = $$("[data-step]"), finished = new Set(JSON.parse(store.get("morsel-steps") ?? "[]"));
+const count = () => { $("#progress").textContent = `${finished.size} of ${boxes.length} done`; };
+for (const box of boxes) {
+  const step = box.closest(".step");
+  box.checked = finished.has(box.dataset.step); step.classList.toggle("finished", box.checked);
+  box.onchange = () => {
+    finished[box.checked ? "add" : "delete"](box.dataset.step); step.classList.toggle("finished", box.checked);
+    store.set("morsel-steps", JSON.stringify([...finished])); count();
+    if (box.checked) { step.open = false; const next = step.nextElementSibling; if (next) next.open = true; $("summary", next ?? step).focus({ preventScroll: true }); }
+  };
+}
+count();
+for (const button of $$(".copy")) {
+ const before = button.textContent;
+ let back;
+ button.onclick = async () => {
+  try { await navigator.clipboard.writeText(button.nextElementSibling.textContent); button.textContent = "Copied"; } catch { button.textContent = "Select it and copy"; }
+  clearTimeout(back);
+  back = setTimeout(() => { button.textContent = before; }, 1800);
+ };
+}
+</script>
+<script>const MEDIA = {{MEDIA}}; showFeature(0);</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+name: Restore
+
+# Loads a dump from morsel-backups into a fresh database, then checks it against the
+# check list the backup recorded. docs/restore.md says when and how to use it.
+#   drill        a throwaway Supabase database on the runner. backup.yml runs this weekly.
+#   new-project  the fresh Supabase project in the RESTORE_DB_URL secret.
+# Either way restore.sh refuses the production database and any database that already
+# has Morsel's tables.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to restore
+        type: choice
+        options: [drill, new-project]
+        default: drill
+      dump:
+        description: Dump folder to restore, such as 2026-12-13. Leave empty for the newest
+        type: string
+        default: ""
+      project_url:
+        description: For new-project only, the new project's https://<ref>.supabase.co address
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: drill
+      dump:
+        type: string
+        default: ""
+      project_url:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  BACKUP_REPO: ${{ github.repository_owner }}/morsel-backups
+
+jobs:
+  restore:
+    name: Restore (${{ inputs.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check the target
+        env:
+          TARGET: ${{ inputs.target }}
+          PROJECT_URL: ${{ inputs.project_url }}
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+        run: |
+          case "$TARGET" in
+            drill) ;;
+            new-project)
+              if [ -z "$RESTORE_DB_URL" ]; then
+                echo "::error::Add the new project's Session pooler string as the RESTORE_DB_URL secret first."
+                exit 1
+              fi
+              case "$PROJECT_URL" in
+                https://*.supabase.co) ;;
+                *) echo "::error::project_url must look like https://<ref>.supabase.co"; exit 1 ;;
+              esac ;;
+            *) echo "::error::target must be drill or new-project"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Postgres 17 client
+        run: bash scripts/backup/install-pg-client.sh
+
+      - name: Fetch the backup repo
+        env:
+          BACKUP_DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+        run: bash scripts/backup/clone-backups.sh "$RUNNER_TEMP/backups"
+
+      - name: Pick the dump
+        env:
+          DUMP: ${{ inputs.dump }}
+        run: |
+          dumps=$RUNNER_TEMP/backups/dumps
+          name=${DUMP:-$(ls "$dumps" 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort | tail -n 1 || true)}
+          if [ -z "$name" ] || [ ! -d "$dumps/$name" ]; then
+            echo "::error::morsel-backups has no dump named '$name'"
+            exit 1
+          fi
+          echo "DUMP_DIR=$dumps/$name" >> "$GITHUB_ENV"
+          echo "Restoring dumps/$name"
+          cat "$dumps/$name/info.txt"
+
+      - name: Install the Supabase CLI
+        if: inputs.target == 'drill'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+
+      - name: Start a throwaway Supabase database
+        if: inputs.target == 'drill'
+        run: |
+          mkdir "$RUNNER_TEMP/drill"
+          cd "$RUNNER_TEMP/drill"
+          supabase init
+          # Only the database and Auth. Auth migrates the auth schema as it would in a new project.
+          supabase start -x kong,realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Read which project is the live one, so it's never restored over
+        run: node scripts/setup.mjs env >> "$GITHUB_ENV"
+
+      - name: Restore and compare the check list
+        env:
+          # In a drill, Cron gets a dead address, so the restored job can't reach anything.
+          TARGET_DB_URL: ${{ inputs.target == 'drill' && 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' || secrets.RESTORE_DB_URL }}
+          TARGET_PROJECT_URL: ${{ inputs.target == 'drill' && 'http://127.0.0.1:9' || inputs.project_url }}
+        run: bash scripts/backup/restore.sh "$DUMP_DIR" "$TARGET_DB_URL" "$TARGET_PROJECT_URL"

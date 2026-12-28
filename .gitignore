@@ -1,0 +1,28 @@
+node_modules/
+dist/
+site/
+.wrangler/
+.env
+.env.*
+!.env.example
+
+# Personal exports and backups never go in git
+data/
+
+# Supabase CLI working files
+supabase/.temp/
+supabase/.branches/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+.DS_Store
+Thumbs.db
+*.log
+
+# Playwright output
+test-results/
+playwright-report/
+
+# TypeScript build cache
+*.tsbuildinfo
