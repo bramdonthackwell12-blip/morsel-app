@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { LatestReview } from "../components/WeeklyReview";
+import { Fold } from "../components/Fold";
 import { CaloriesChart, MacrosChart, MACROS, type Point, WeightChart } from "../components/charts";
 import { api } from "../lib/api";
 import { coverage, rowStatus, summarize } from "../lib/averages";
@@ -162,9 +163,8 @@ export function Trends({ onReview }: { onReview: () => void }) {
             </section>
           )}
 
-          <details className={card}>
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary-deep">View as a table</summary>
-            <div className="mt-2 overflow-x-auto">
+          <Fold title="View as a table" className="rounded-3xl bg-surface px-4 py-2 shadow-sm">
+            <div className="overflow-x-auto pb-2">
               <table className="numeric w-full text-right text-sm">
                 <thead className="text-muted">
                   <tr>
@@ -191,7 +191,7 @@ export function Trends({ onReview }: { onReview: () => void }) {
                 </tbody>
               </table>
             </div>
-          </details>
+          </Fold>
         </>
       )}
     </div>
